@@ -43,6 +43,12 @@ const tableSchemas = [
         role_id TEXT NOT NULL
     )`,
 
+  `CREATE TABLE IF NOT EXISTS lineup_announced (
+        code TEXT PRIMARY KEY,
+        members TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    )`,
+
   `CREATE TABLE IF NOT EXISTS theater_schedule (
         id INTEGER PRIMARY KEY,
         setlist TEXT,

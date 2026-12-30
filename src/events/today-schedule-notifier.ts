@@ -115,9 +115,12 @@ function createCombinedEmbed(
           const dateEvent = event.tanggal;
           const dayName = event.hari;
           const monthName = event.bulan;
-          const year = date.getFullYear();
+          const year = event.year ?? date.getFullYear();
 
-          return `**${e.eventName}**\n🗓️ ${dayName}, ${dateEvent} ${monthName} ${year}\n🔗 Detail: [Klik disini](http://jkt48.com${e.eventUrl})`;
+          const link = e.eventUrl
+            ? "\n🔗 Detail: [Klik di sini](" + new URL(e.eventUrl, "https://jkt48.com") + ")"
+            : "";
+          return `**${e.eventName}**\n🗓️ ${dayName}, ${dateEvent} ${monthName} ${year}${link}`;
         })
         .join("\n\n");
       embed.addFields({
@@ -134,7 +137,7 @@ function createCombinedEmbed(
 async function sendTodayCombinedNotifications(client: Client) {
   const [showSchedules, eventSchedules] = await Promise.all([fetchShowSchedule(), fetchEventSchedule()]);
 
-  if (!showSchedules || !eventSchedules) {
+  if (!showSchedules && !eventSchedules) {
     console.log("❗ Gagal mengambil data jadwal atau event.");
     return;
   }
@@ -142,13 +145,16 @@ async function sendTodayCombinedNotifications(client: Client) {
   const today = new Date();
   const todayString = `${today.getDate()}.${today.getMonth() + 1}.${today.getFullYear()}`;
 
-  const todayShows = showSchedules.filter((schedule) => {
+  const todayShows = (showSchedules ?? []).filter((schedule) => {
     const scheduleDate = schedule.showInfo.split(", ")[1].split("Show")[0].trim();
     return scheduleDate === todayString;
   });
 
-  const filteredTodayEvents = eventSchedules.filter(
-    (event) => event.tanggal === today.getDate().toString() && event.bulan === monthNames[today.getMonth()],
+  const filteredTodayEvents = (eventSchedules ?? []).filter(
+    (event) =>
+      (!event.year || event.year === today.getFullYear()) &&
+      event.tanggal === today.getDate().toString() &&
+      event.bulan === monthNames[today.getMonth()],
   );
 
   const totalShows = todayShows.length;

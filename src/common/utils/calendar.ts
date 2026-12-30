@@ -1,6 +1,11 @@
+import { events as connectEvents, theater } from "./connect";
+import { env } from "./envConfig";
 import { jkt48ApiGet } from "./jkt48Api";
 
 export interface Schedule {
+  observedAt?: number;
+  staleAt?: number;
+  code?: string;
   showInfo: string;
   setlist: string;
   members: string[]; // Daftar anggota tanpa style
@@ -8,12 +13,14 @@ export interface Schedule {
 }
 
 interface Event {
+  staleAt?: number;
   badgeUrl: string;
   eventName: string;
   eventUrl?: string | undefined;
 }
 
 export interface ParsedSchedule {
+  year?: number;
   tanggal: string;
   hari: string;
   bulan: string;
@@ -31,6 +38,7 @@ export interface ParsedSchedule {
  */
 
 interface ScheduleApiItem {
+  staleAt?: number;
   link: string;
   schedule_id: number;
   date: string; // "2026-06-27"
@@ -52,6 +60,9 @@ interface TheaterShowApi {
 }
 
 export interface EnrichedShow {
+  observedAt?: number;
+  staleAt?: number;
+  code?: string;
   date: string;
   start_time: string;
   setlist: string;
@@ -157,8 +168,28 @@ async function fetchCurrentAndNextMonth(): Promise<ScheduleApiItem[]> {
  * Fetch theater shows for the current month, enriched with each show's member
  * lineup (via the per-show detail endpoint).
  */
-export const getSchedule = async (): Promise<EnrichedShow[] | null> => {
+export const getSchedule = async (displayArchive = false): Promise<EnrichedShow[] | null> => {
   try {
+    if (env.JKT48CONNECT_API_KEY) {
+      const { data, observedAt, staleAt } = await theater(displayArchive);
+      const slots = new Set<string>();
+      return data
+        .filter((show) => !show.cancelled && show.upcoming !== false)
+        .map((show) => {
+          const code = "connect:" + show.date + ":" + show.time.slice(0, 5);
+          if (slots.has(code)) throw new Error("Ambiguous theater slot");
+          slots.add(code);
+          return {
+            date: show.date,
+            start_time: show.time,
+            setlist: show.title === show.setlist ? show.title : show.title + " · " + show.setlist,
+            members: show.members,
+            birthday: null,
+            code,
+            ...(staleAt ? { staleAt } : { observedAt }),
+          };
+        });
+    }
     const items = await fetchCurrentAndNextMonth();
     const shows = items.filter((i) => i.type === "SHOW");
 
@@ -201,6 +232,9 @@ export const parseScheduleData = (shows: EnrichedShow[]): Schedule[] => {
     const { y, m, d, dayName } = ymd(s.date);
     const time = (s.start_time ?? "").slice(0, 5);
     return {
+      ...(s.code ? { code: s.code } : {}),
+      ...(s.observedAt ? { observedAt: s.observedAt } : {}),
+      ...(s.staleAt ? { staleAt: s.staleAt } : {}),
       showInfo: `${dayName}, ${d}.${m}.${y} Show ${time}`,
       setlist: s.setlist,
       members: s.members,
@@ -210,7 +244,8 @@ export const parseScheduleData = (shows: EnrichedShow[]): Schedule[] => {
 };
 
 /** Build a best-effort public URL (path with leading slash) for an event entry. */
-function eventUrlFor(item: ScheduleApiItem): string {
+function eventUrlFor(item: ScheduleApiItem): string | undefined {
+  if (env.JKT48CONNECT_API_KEY) return item.link || undefined;
   if (item.type === "EXCLUSIVE" && item.reference_code) {
     return `/purchase/exclusive?code=${item.reference_code}`;
   }
@@ -221,8 +256,24 @@ function eventUrlFor(item: ScheduleApiItem): string {
  * Fetch the non-theater entries (EVENT/EXCLUSIVE) for the current month, used by
  * the "today/upcoming events" notifiers and the /events command.
  */
-export const fetchScheduleSectionData = async (): Promise<ScheduleApiItem[] | null> => {
+export const fetchScheduleSectionData = async (displayArchive = false): Promise<ScheduleApiItem[] | null> => {
   try {
+    if (env.JKT48CONNECT_API_KEY) {
+      const { data, staleAt } = await connectEvents(displayArchive);
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+      return data
+        .filter((event) => event.date >= today)
+        .map((event) => ({
+          link: event.url ?? "",
+          schedule_id: 0,
+          title: event.title,
+          date: event.date,
+          start_time: event.time ?? "",
+          end_time: "",
+          type: event.type ?? "EVENT",
+          ...(staleAt ? { staleAt } : {}),
+        }));
+    }
     const items = await fetchCurrentAndNextMonth();
     return items.filter((i) => i.type === "EVENT" || i.type === "EXCLUSIVE");
   } catch (error) {
@@ -237,11 +288,12 @@ export const parseScheduleSectionData = (items: ScheduleApiItem[]): ParsedSchedu
   const byDate = new Map<string, ParsedSchedule>();
 
   for (const item of items ?? []) {
-    const { m, d, dayName } = ymd(item.date);
+    const { y, m, d, dayName } = ymd(item.date);
     const key = item.date;
 
     if (!byDate.has(key)) {
       byDate.set(key, {
+        year: y,
         tanggal: String(d),
         hari: dayName,
         bulan: MONTH_ABBR_ID[m - 1],
@@ -252,6 +304,7 @@ export const parseScheduleSectionData = (items: ScheduleApiItem[]): ParsedSchedu
     byDate.get(key)?.events.push({
       badgeUrl: "",
       eventName: item.title,
+      ...(item.staleAt ? { staleAt: item.staleAt } : {}),
       eventUrl: eventUrlFor(item),
     });
   }

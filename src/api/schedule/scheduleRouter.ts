@@ -19,7 +19,7 @@ scheduleRouter.get("/", async (req, res) => {
       const scheduleData = parseScheduleData(htmlData);
       return res.json(scheduleData);
     }
-    return res.status(500).json({ error: "Internal Server Error" });
+    return res.status(503).json({ error: "Schedule source unavailable" });
   } catch (error) {
     const err = error as Error;
     console.error("Error fetching or parsing schedule data:", err);

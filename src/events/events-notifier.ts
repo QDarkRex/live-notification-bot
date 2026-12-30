@@ -48,24 +48,26 @@ async function sendScheduleNotifications(client: Client) {
     const { tanggal, hari, bulan, events } = schedule;
 
     if (events.length > 0) {
-      const event = events[0];
-      const { eventName, eventUrl } = event;
+      for (const event of events) {
+        const { eventName, eventUrl } = event;
 
-      const existsInDatabase = await checkEventExists(eventName);
-      if (existsInDatabase) {
-        return;
+        const existsInDatabase = await checkEventExists(eventName);
+        if (existsInDatabase) {
+          continue;
+        }
+
+        fields.push({
+          name: eventName,
+          value: `🗓️ ${hari}, ${tanggal} ${bulan} ${schedule.year ?? nowYear}${eventUrl ? "\n🔗 Detail: [Klik di sini](" + new URL(eventUrl, "https://jkt48.com") + ")" : ""}`,
+          inline: false,
+        });
+
+        await saveEventToDatabase(eventName);
+        hasNewSchedules = true;
+
+        break;
       }
-
-      fields.push({
-        name: eventName,
-        value: `🗓️ ${hari}, ${tanggal} ${bulan} ${nowYear}\n🔗 Detail: [Klik disini](https://jkt48.com/${eventUrl})`,
-        inline: false,
-      });
-
-      await saveEventToDatabase(eventName);
-      hasNewSchedules = true;
-
-      break;
+      if (hasNewSchedules) break;
     }
   }
 

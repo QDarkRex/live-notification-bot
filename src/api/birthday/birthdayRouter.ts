@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import type { Member } from "@/commands/schedule";
 import { fetchBirthdayData, parseBirthdayData } from "@/common/utils/birthday";
 import { env } from "@/common/utils/envConfig";
 import { sendLogToDiscord } from "@/common/utils/logger";
+import { parseBirthday } from "@/common/utils/memberBirthday";
 import { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";
 import express, { type Router } from "express";
 
@@ -9,6 +12,17 @@ export const birthdaysRouter: Router = express.Router();
 
 birthdaysRouter.get("/", async (req, res) => {
   try {
+    if (env.JKT48CONNECT_API_KEY) {
+      const roster: Member[] = JSON.parse(readFileSync("member.json", "utf8"));
+      return res.json(
+        roster.flatMap((member) => {
+          const birthday = parseBirthday(member);
+          return birthday
+            ? [{ name: member.name, birthday: birthday.raw, profileLink: member.url, imgSrc: member.img }]
+            : [];
+        }),
+      );
+    }
     const htmlData = await fetchBirthdayData();
     if (htmlData) {
       const birthdayData = parseBirthdayData(htmlData);

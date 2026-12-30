@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
 import * as cheerio from "cheerio";
+import { news, newsDetail } from "./connect";
+import { env } from "./envConfig";
 import { jkt48ApiGet } from "./jkt48Api";
 
 export type ParsedNews = ReturnType<typeof parseNewsData>;
 
 interface News {
+  staleAt?: number;
   badge_url?: string | undefined;
   waktu: string;
   judul: string;
@@ -12,6 +16,8 @@ interface News {
 }
 
 interface NewsDetails {
+  url?: string;
+  staleAt?: number;
   judul: string;
   tanggal: string;
   konten: string;
@@ -27,6 +33,7 @@ interface NewsDetails {
 
 /** Item shape from GET /api/v1/news */
 export interface NewsApiItem {
+  staleAt?: number;
   total_row_count?: string;
   title: string;
   category: string;
@@ -100,7 +107,27 @@ let lastGoodNews: { items: NewsApiItem[]; at: number } | null = null;
 let lastNewsErrorLogged = 0;
 
 /** Fetch the latest news list from the JSON API; falls back to the last good list (<24h old), else null. */
-export const fetchNewsData = async (): Promise<NewsApiItem[] | null> => {
+function articleKey(id: string): string {
+  return /^[a-zA-Z0-9_-]{1,100}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+}
+
+export const fetchNewsData = async (display = false): Promise<NewsApiItem[] | null> => {
+  if (env.JKT48CONNECT_API_KEY) {
+    try {
+      const { data, staleAt } = await news(display);
+      return [...data]
+        .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+        .map((item) => ({
+          title: item.title,
+          category: item.category ?? "",
+          link: articleKey(item.id),
+          valid_date_from: item.date,
+          staleAt,
+        }));
+    } catch {
+      return null;
+    }
+  }
   try {
     const items = await jkt48ApiGet<NewsApiItem[]>("news?lang=id");
     lastGoodNews = { items, at: Date.now() };
@@ -121,6 +148,7 @@ export const fetchNewsData = async (): Promise<NewsApiItem[] | null> => {
 export const parseNewsData = (items: NewsApiItem[]) => {
   const berita: News[] = (items ?? []).map((item) => ({
     berita_id: item.link,
+    ...(item.staleAt ? { staleAt: item.staleAt } : {}),
     judul: item.title,
     waktu: formatIdDate(item.valid_date_from),
     badge_url: undefined,
@@ -130,7 +158,28 @@ export const parseNewsData = (items: NewsApiItem[]) => {
 };
 
 /** Fetch + map a single article by slug. */
-export const fetchNewsDetail = async (slug: string): Promise<NewsDetails | null> => {
+export const fetchNewsDetail = async (slug: string, display = false): Promise<NewsDetails | null> => {
+  if (env.JKT48CONNECT_API_KEY) {
+    try {
+      const listing = await news(display);
+      const item = listing.data.find((row) => articleKey(row.id) === slug);
+      if (!item) return null;
+      const detail = item.content ? null : await newsDetail(item.id, display).catch(() => null);
+      const article = detail?.data ?? item;
+      const url = article.url ?? item.url;
+      const content = article.content ? cheerio.load(article.content).root().text().trim() : "";
+      if (!content && !url) return null;
+      return {
+        judul: article.title,
+        tanggal: formatIdDate(article.date ?? item.date),
+        konten: content || "Buka tautan untuk membaca pengumuman lengkap.",
+        url,
+        staleAt: listing.staleAt ?? detail?.staleAt,
+      };
+    } catch {
+      return null;
+    }
+  }
   try {
     const detail = await jkt48ApiGet<NewsDetailApi>(`news/${slug}?lang=id`);
     const result = detail?.result;

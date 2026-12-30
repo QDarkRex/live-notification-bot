@@ -9,6 +9,7 @@ export const bannersRouter: Router = express.Router();
 
 bannersRouter.get("/", async (req, res) => {
   try {
+    if (env.JKT48CONNECT_API_KEY) return res.status(503).json({ error: "Resource unavailable from JKT48Connect" });
     const html = await fetchBannerData();
     if (html) {
       const banners = parseBannerData(html);

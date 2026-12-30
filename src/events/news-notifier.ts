@@ -35,7 +35,7 @@ async function sendNewsNotifications(client: Client) {
   try {
     const news = await fetchNews();
 
-    if (!news || news.length === 0) {
+    if (!news || news.length === 0 || news[0].staleAt) {
       isProcessing = false;
       return;
     }
@@ -62,6 +62,7 @@ async function sendNewsNotifications(client: Client) {
     // Jika berita belum ada, ambil detail berita
     const newsDetailResponse = await axios.get(`http://${env.HOST}:${env.PORT}/news/detail/${beritaId}`);
     const newsDetail = newsDetailResponse.data.data;
+    if (newsDetail.staleAt) return;
 
     const avatar = "https://res.cloudinary.com/dag7esigq/image/upload/v1731258674/Profile_Picture_BOT_epmcfl.png";
     const description = truncateString(newsDetail.konten, 4096);
@@ -76,12 +77,12 @@ async function sendNewsNotifications(client: Client) {
       .setFooter({ text: "News JKT48 | JKT48 Live Notification" })
       .setColor("#ff0000");
 
-    const newsButton = new ButtonBuilder()
-      .setLabel("Baca Selengkapnya")
-      .setURL(`https://jkt48.com/news/${beritaId}?lang=id`)
-      .setStyle(5);
-
-    const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(newsButton);
+    const url = env.JKT48CONNECT_API_KEY ? newsDetail.url : `https://jkt48.com/news/${beritaId}?lang=id`;
+    const buttons = url
+      ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setLabel("Baca Selengkapnya").setURL(url).setStyle(5),
+        )
+      : null;
 
     // Send to Discord channels
     db.all("SELECT guild_id, channel_id FROM schedule_id", async (err, scheduleRows: any[]) => {
@@ -98,7 +99,7 @@ async function sendNewsNotifications(client: Client) {
           if (channel && channel instanceof TextChannel) {
             await channel.send({
               embeds: [embed],
-              components: [buttons],
+              components: buttons ? [buttons] : [],
             });
             handledGuilds.add(guild_id);
           } else {
@@ -123,7 +124,7 @@ async function sendNewsNotifications(client: Client) {
             if (channel && channel instanceof TextChannel && !handledGuilds.has(channel.guild.id)) {
               await channel.send({
                 embeds: [embed],
-                components: [buttons],
+                components: buttons ? [buttons] : [],
               });
             }
           } catch (error) {
@@ -150,7 +151,7 @@ async function sendNewsNotifications(client: Client) {
           await axios.post(webhook.url, {
             content: null,
             embeds: [embed.toJSON()],
-            components: [buttons.toJSON()],
+            components: buttons ? [buttons.toJSON()] : [],
             username: CONFIG.webhook.name,
             avatar_url: CONFIG.webhook.avatar,
           });

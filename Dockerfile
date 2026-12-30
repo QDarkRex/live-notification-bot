@@ -1,52 +1,15 @@
-# base
-FROM node:22.13.1-slim AS base
-
+FROM node:22.13.1-slim AS build
 WORKDIR /usr/src/app
-
-COPY package*.json ./
-
-RUN npm i -g husky
-
-RUN npm install --omit=dev
-
-COPY . .
-
-# for lint
-
-FROM base AS linter
-
-WORKDIR /usr/src/app
-
-RUN npm i -g biome
-
-RUN npm run lint
-
-# for build
-
-FROM linter AS builder
-
-WORKDIR /usr/src/app
-
-RUN npm i -g tsup
-
-RUN npm i -g typescript
-
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.json member.json ./
+COPY src ./src
 RUN npm run build
+RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
-# for production
-
-FROM node:22-alpine
-
+FROM node:22.13.1-slim
 WORKDIR /usr/src/app
-
-COPY package*.json ./
-
-RUN npm i -g husky
-
-RUN npm install --omit=dev
-
-COPY --from=builder /usr/src/app/dist ./
-
-EXPOSE 3000
-
-CMD ["node","index.js"]
+COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY package.json ./
+COPY --from=build /usr/src/app/dist ./
+CMD ["node", "index.js"]

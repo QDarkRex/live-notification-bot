@@ -9,7 +9,7 @@ export async function run({ interaction }: SlashCommandProps) {
   await interaction.deferReply({ ephemeral: true });
 
   try {
-    const response = await axios.get(`http://${env.HOST}:${env.PORT}/news`);
+    const response = await axios.get(`http://${env.HOST}:${env.PORT}/news?display=1`);
     const newsList = response.data.berita;
 
     if (!Array.isArray(newsList) || newsList.length === 0) {
@@ -21,7 +21,7 @@ export async function run({ interaction }: SlashCommandProps) {
     const limitedNewsList = newsList.slice(0, 10);
 
     const options = limitedNewsList.map((news) => ({
-      label: news.judul.length > 100 ? news.judul.substring(0, 97) + "..." : news.judul,
+      label: ((news.staleAt ? "⚠️ " : "") + news.judul).slice(0, 100),
       value: news.berita_id.toString(),
     }));
 
@@ -33,13 +33,15 @@ export async function run({ interaction }: SlashCommandProps) {
     const row = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu);
 
     await interaction.editReply({
-      content: "Silahkan pilih news:",
+      content: newsList[0].staleAt
+        ? `⚠️ Data lama · diperbarui <t:${Math.floor(newsList[0].staleAt / 1000)}:R>. Silakan pilih berita.`
+        : "Silakan pilih berita.",
       components: [row],
     });
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 503) {
       await interaction.editReply({
-        content: "Berita sementara tidak tersedia (jkt48.com tidak bisa diakses dari server bot). Coba lagi nanti.",
+        content: "Berita sementara tidak tersedia. Coba lagi nanti.",
       });
       return;
     }
