@@ -1,0 +1,12 @@
+services:
+  jkt48-bot:
+    build: .
+    restart: always
+    env_file:
+      - ${BOT_ENV_FILE:-.env}
+    environment:
+      TZ: Asia/Jakarta
+      NODE_ENV: production
+      JKT48_PROVIDER: connect
+    volumes:
+      - ./data:/usr/src/app/data

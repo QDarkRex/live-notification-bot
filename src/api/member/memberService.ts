@@ -1,3 +1,4 @@
+import { members } from "@/common/utils/connect";
 import { env } from "@/common/utils/envConfig";
 import { jkt48ApiGet } from "@/common/utils/jkt48Api";
 import type { FlareSolved } from "@/common/utils/news";
@@ -28,7 +29,8 @@ interface MemberApiItem {
   name: string;
   nickname: string;
   photo: string;
-  jkt48_member_id: number;
+  jkt48_member_id?: number;
+  staleAt?: number;
 }
 
 /**
@@ -38,6 +40,17 @@ interface MemberApiItem {
  */
 export const fetchMemberData = async (): Promise<MemberApiItem[] | null> => {
   try {
+    if (env.JKT48CONNECT_API_KEY) {
+      const { data, staleAt } = await members(true);
+      return data.map((member) => ({
+        type: member.status ?? member.generation ?? "",
+        code: member.name,
+        name: member.name,
+        nickname: "",
+        photo: member.image ?? "",
+        staleAt,
+      }));
+    }
     return await jkt48ApiGet<MemberApiItem[]>("members?lang=id");
   } catch (error) {
     const err = error as Error;
@@ -54,7 +67,7 @@ export const parseMemberData = (items: MemberApiItem[]) => {
     kategori: m.type,
   }));
 
-  return { member };
+  return { member, ...(items[0]?.staleAt ? { staleAt: items[0].staleAt } : {}) };
 };
 
 export const fetchMemberDataId = async (memberId: number) => {

@@ -1,3 +1,5 @@
+import { fetchScheduleSectionData } from "./calendar";
+import { env } from "./envConfig";
 import { jkt48ApiGet } from "./jkt48Api";
 
 interface Event {
@@ -45,6 +47,7 @@ const MONTH_FULL_ID = [
 
 export const fetchEvents = async (): Promise<ScheduleApiItem[] | null> => {
   try {
+    if (env.JKT48CONNECT_API_KEY) return fetchScheduleSectionData();
     const now = new Date();
     const mm = String(now.getMonth() + 1).padStart(2, "0");
     const items = await jkt48ApiGet<ScheduleApiItem[]>(`schedules?lang=id&month=${mm}&year=${now.getFullYear()}`);

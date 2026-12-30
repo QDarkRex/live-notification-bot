@@ -7,7 +7,7 @@ export const newsRouter: Router = express.Router();
 
 newsRouter.get("/", async (req, res) => {
   try {
-    const html = await fetchNewsData();
+    const html = await fetchNewsData(true);
     if (!html) {
       // Upstream (jkt48.com / Cloudflare) is unreachable: not a server bug.
       return res.status(503).json({ error: "News source unavailable", unavailable: true });
@@ -26,7 +26,7 @@ newsRouter.get("/detail/:id", async (req, res) => {
   const id = req.params.id;
 
   try {
-    const newsDetail = await fetchNewsDetail(id);
+    const newsDetail = await fetchNewsDetail(id, true);
     if (newsDetail) {
       return res.status(200).json({ success: true, data: newsDetail });
     }

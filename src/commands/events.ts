@@ -11,7 +11,8 @@ function eventDetailUrl(path: string | undefined): string {
 export async function run({ interaction }: SlashCommandProps) {
   await interaction.deferReply({ ephemeral: true });
   try {
-    const eventData = await fetchScheduleSectionData();
+    const eventData = await fetchScheduleSectionData(true);
+    if (!eventData) return interaction.editReply({ content: "Event sementara tidak tersedia. Coba lagi nanti." });
     const eventSections = parseScheduleSectionData(eventData ?? []);
 
     if (!eventSections || eventSections.length === 0) {
@@ -31,10 +32,10 @@ export async function run({ interaction }: SlashCommandProps) {
       const { hari, tanggal, bulan, events } = section;
       for (const event of events) {
         if (count >= MAX_FIELDS) break;
-        const detailUrl = eventDetailUrl(event.eventUrl);
+        const detailUrl = event.eventUrl ? eventDetailUrl(event.eventUrl) : "";
         embed.addFields({
           name: event.eventName,
-          value: `Tanggal: ${hari} ${tanggal} ${bulan} ${nowYear}\nLink Event: ${detailUrl}`,
+          value: `Tanggal: ${hari} ${tanggal} ${bulan} ${section.year ?? nowYear}${detailUrl ? "\nLink Event: " + detailUrl : ""}${event.staleAt ? "\n⚠️ Data lama · <t:" + Math.floor(event.staleAt / 1000) + ":R>" : ""}`,
           inline: false,
         });
         count++;

@@ -9,6 +9,7 @@ export const videoRouter: Router = express.Router();
 
 videoRouter.get("/", async (req, res) => {
   try {
+    if (env.JKT48CONNECT_API_KEY) return res.status(503).json({ error: "Resource unavailable from JKT48Connect" });
     const htmlData = await fetchVideo();
     if (htmlData) {
       const videoData = parseVideoData(htmlData);

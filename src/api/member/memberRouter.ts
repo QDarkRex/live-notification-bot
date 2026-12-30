@@ -34,6 +34,9 @@ memberRouter.get("/", async (req, res) => {
 });
 
 memberRouter.get("/:id", async (req, res) => {
+  if (env.JKT48CONNECT_API_KEY) {
+    return res.status(503).json({ error: "Numeric member profiles unavailable. Use /member." });
+  }
   const memberId = Number(req.params.id);
   try {
     const htmlData = await fetchMemberDataId(memberId);

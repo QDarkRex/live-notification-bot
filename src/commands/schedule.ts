@@ -66,7 +66,8 @@ export async function run({ interaction }: SlashCommandProps) {
   await interaction.deferReply();
 
   try {
-    const showData = await getSchedule();
+    const showData = await getSchedule(true);
+    if (!showData) return interaction.editReply({ content: "Jadwal sementara tidak tersedia. Coba lagi nanti." });
     const schedules = parseScheduleData(showData ?? []);
 
     if (schedules.length === 0) {
@@ -115,7 +116,7 @@ export async function run({ interaction }: SlashCommandProps) {
         name: schedule.setlist,
         value: `🕒 ${time}\n🗓️ ${day} ${monthName} ${year}${
           birthday ? `\n🎂 ${birthday}` : ""
-        }${memberNicknames ? `\n👥 ${memberNicknames}` : ""}`,
+        }${memberNicknames ? `\n👥 ${memberNicknames}` : ""}${schedule.staleAt ? "\n⚠️ Data lama · <t:" + Math.floor(schedule.staleAt / 1000) + ":R>" : ""}`,
         inline: false,
       });
     }

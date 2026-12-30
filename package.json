@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts | pino-pretty",
-    "build": "tsup && cp member.json dist",
+    "build": "tsup && node -e \"require('node:fs').copyFileSync('member.json', 'dist/member.json')\"",
     "start": "node dist/index.js",
     "clean": "rimraf dist coverage",
     "lint": "biome check src/",
